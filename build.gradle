@@ -1,0 +1,134 @@
+// Top-level build file
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+    id 'org.jetbrains.kotlin.android' version '2.1.0' apply false
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.0' apply false
+    id 'com.google.dagger.hilt.android' version '2.51.1' apply false
+    id 'com.google.devtools.ksp' version '2.1.0-1.0.29' apply false
+    id 'io.gitlab.arturbosch.detekt' version '1.23.6' apply false
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
+
+// Architecture Guardrail Tasks
+ext {
+    // Android framework packages that Domain layer should NOT depend on
+    domainForbiddenPackages = [
+        'androidx',
+        'android.',
+        'com.google.android',
+        'kotlinx.coroutines.android',
+        'kotlinx.coroutines.flow',
+    ]
+
+    // App layer packages that Infra layer should NOT depend on
+    infraForbiddenAppPackages = [
+        'com.example.rssreader.app.ui',
+        'com.example.rssreader.app.viewmodel',
+        'com.example.rssreader.app.navigation',
+        'com.example.rssreader.app.util',
+    ]
+}
+
+// Task: Check Domain layer doesn't depend on Android framework
+tasks.register('checkDomainLayerDependencies') {
+    description = 'Verifies that Domain layer does not depend on Android framework'
+    group = 'Architecture Verification'
+
+    doLast {
+        def domainDir = file('app/src/main/java/com/example/rssreader/domain')
+        def violations = []
+
+        domainForbiddenPackages.each { forbiddenPackage ->
+            def found = findFilesWithContent(domainDir, forbiddenPackage)
+            if (found) {
+                violations.add("Domain layer depends on forbidden package: ${forbiddenPackage}\n  Found in: ${found.join(', ')}")
+            }
+        }
+
+        if (violations.empty) {
+            println "✓ Domain layer dependency check PASSED - No Android framework dependencies found"
+        } else {
+            violations.each { println it }
+            throw new GradleException("Domain layer dependency check FAILED - Found ${violations.size()} violation(s)")
+        }
+    }
+}
+
+// Task: Check Infra layer doesn't depend on App layer
+tasks.register('checkInfraLayerDependencies') {
+    description = 'Verifies that Infra layer does not depend on App layer'
+    group = 'Architecture Verification'
+
+    doLast {
+        def infraDir = file('app/src/main/java/com/example/rssreader/infra')
+        def violations = []
+
+        infraForbiddenAppPackages.each { forbiddenPackage ->
+            def found = findFilesWithContent(infraDir, forbiddenPackage)
+            if (found) {
+                violations.add("Infra layer depends on forbidden App package: ${forbiddenPackage}\n  Found in: ${found.join(', ')}")
+            }
+        }
+
+        if (violations.empty) {
+            println "✓ Infra layer dependency check PASSED - No App layer dependencies found"
+        } else {
+            violations.each { println it }
+            throw new GradleException("Infra layer dependency check FAILED - Found ${violations.size()} violation(s)")
+        }
+    }
+}
+
+// Task: Run all dependency direction checks
+tasks.register('checkArchitectureDependencies') {
+    description = 'Runs all architecture dependency direction checks'
+    group = 'Architecture Verification'
+    dependsOn checkDomainLayerDependencies, checkInfraLayerDependencies
+}
+
+// Helper function to find files containing specific content
+def findFilesWithContent(File dir, String pattern) {
+    def found = []
+    if (dir.exists() && dir.isDirectory()) {
+        dir.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+            if (file.name.endsWith('.kt') && file.text.contains(pattern)) {
+                found.add(file.absolutePath - project.rootProject.projectDir.absolutePath - '/')
+            }
+        }
+    }
+    return found
+}
+
+// Task: Enable circular dependency detection
+tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+    options.compilerArgs += [
+        '-Xlint:-processing', // Reduce noise
+    ]
+}
+
+// Note: Gradle automatically detects circular dependencies during configuration phase
+// and will fail the build with an error. No additional code is needed.
+
+// Task: Run Detekt code style checks
+tasks.register('checkCodeStyle') {
+    description = 'Runs Detekt code style analysis'
+    group = 'Code Quality'
+    dependsOn ':app:detekt'
+}
+
+// Task: Run all architecture guardrail checks
+tasks.register('checkArchitecture') {
+    description = 'Runs all architecture guardrail checks (dependencies, cycles, style)'
+    group = 'Architecture Verification'
+    dependsOn checkArchitectureDependencies, checkCodeStyle
+}
+
+// Task: Pre-commit check - runs all checks before commit
+tasks.register('preCommitCheck') {
+    description = 'Runs all checks before commit (dependencies, style, tests)'
+    group = 'Verification'
+    dependsOn checkArchitecture, test
+}

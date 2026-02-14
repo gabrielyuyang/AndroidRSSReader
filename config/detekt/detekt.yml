@@ -1,0 +1,71 @@
+# Detekt Configuration for Android RSS Reader
+# Using default rules with minimal customizations
+
+build:
+  maxIssues: 10
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+# Use default rules configuration
+# Only override specific rules that need customization
+
+style:
+  WildcardImport:
+    active: false
+  DataClassShouldBeImmutable:
+    active: true
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: false
+  UnusedParameter:
+    active: false
+
+naming:
+  ClassNaming:
+    classPattern: '[A-Z][a-zA-Z0-9]*'
+  FunctionNaming:
+    active: false
+  PackageNaming:
+    active: false
+
+complexity:
+  ComplexInterface:
+    threshold: 10
+  LongMethod:
+    active: false
+  LongParameterList:
+    active: false
+  TooManyFunctions:
+    active: false
+
+performance:
+  ForEachOnRange:
+    active: true
+  SpreadOperator:
+    active: true
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+  TooGenericExceptionThrown:
+    active: false
+
+potential-bugs:
+  EqualsAlwaysReturnsTrueOrFalse:
+    active: false
+  ExplicitGarbageCollectionCall:
+    active: false
+  UnsafeCast:
+    active: false
+
+empty-blocks:
+  EmptyFunctionBlock:
+    ignoreOverridden: true
+
+# Compose functions are often long and use PascalCase
+# Package names use underscores which don't match the pattern
+# Test helper functions have many parameters
